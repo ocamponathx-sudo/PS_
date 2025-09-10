@@ -1,0 +1,125 @@
+@Batch File
+title _Change-IP-Address
+@echo off
+set scriptPath=%USERPROFILE%\Downloads\PS_IPChange\PS_IPChange\_Change-IP-Address.ps1
+
+:: Check if the script exists
+if not exist "%scriptPath%" (
+    echo Script not found at %scriptPath%
+    pause
+    exit /b
+)
+
+:: Run the PowerShell script with admin privileges
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Start-Process PowerShell -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File \"%scriptPath%\"' -Verb RunAs"
+
+
+@PowerShell
+Add-Type -AssemblyName System.Windows.Forms
+
+# Create the form
+$form = New-Object System.Windows.Forms.Form
+$form.Text = "Network Configuration"
+$form.Size = New-Object System.Drawing.Size(450, 420)
+$form.StartPosition = "CenterScreen"
+
+# Adapter dropdown
+$adapterLabel = New-Object System.Windows.Forms.Label
+$adapterLabel.Text = "Select Adapter:"
+$adapterLabel.Location = New-Object System.Drawing.Point(10, 20)
+$adapterLabel.Width = 110
+$form.Controls.Add($adapterLabel)
+
+$adapterDropdown = New-Object System.Windows.Forms.ComboBox
+$adapterDropdown.Location = New-Object System.Drawing.Point(150, 20)
+$adapterDropdown.Width = 250
+$form.Controls.Add($adapterDropdown)
+
+# Populate adapters
+$adapters = Get-NetAdapter | Where-Object {$_.Status -eq "Up"}
+foreach ($adapter in $adapters) {
+    $adapterDropdown.Items.Add($adapter.Name)
+}
+
+# IP Address
+$ipLabel = New-Object System.Windows.Forms.Label
+$ipLabel.Text = "IP Address:"
+$ipLabel.Location = New-Object System.Drawing.Point(10, 60)
+$form.Controls.Add($ipLabel)
+
+$ipBox = New-Object System.Windows.Forms.TextBox
+$ipBox.Location = New-Object System.Drawing.Point(150, 60)
+$ipBox.Width = 250
+$form.Controls.Add($ipBox)
+
+# Subnet
+$subnetLabel = New-Object System.Windows.Forms.Label
+$subnetLabel.Text = "Subnet Prefix (e.g., 24):"
+$subnetLabel.Width = 160
+$subnetLabel.Location = New-Object System.Drawing.Point(10, 100)
+$form.Controls.Add($subnetLabel)
+
+$subnetBox = New-Object System.Windows.Forms.TextBox
+$subnetBox.Location = New-Object System.Drawing.Point(200, 100)
+$subnetBox.Width = 200
+$form.Controls.Add($subnetBox)
+
+# Gateway
+$gatewayLabel = New-Object System.Windows.Forms.Label
+$gatewayLabel.Text = "Gateway:"
+$gatewayLabel.Location = New-Object System.Drawing.Point(10, 140)
+$form.Controls.Add($gatewayLabel)
+
+$gatewayBox = New-Object System.Windows.Forms.TextBox
+$gatewayBox.Location = New-Object System.Drawing.Point(150, 140)
+$gatewayBox.Width = 250
+$form.Controls.Add($gatewayBox)
+
+# DNS
+$dnsLabel = New-Object System.Windows.Forms.Label
+$dnsLabel.Text = "DNS:"
+$dnsLabel.Width = 160
+$dnsLabel.Location = New-Object System.Drawing.Point(10, 180)
+$form.Controls.Add($dnsLabel)
+
+$dnsBox = New-Object System.Windows.Forms.TextBox
+$dnsBox.Location = New-Object System.Drawing.Point(200, 180)
+$dnsBox.Width = 200
+$form.Controls.Add($dnsBox)
+
+# Apply button
+$applyButton = New-Object System.Windows.Forms.Button
+$applyButton.Text = "Apply Settings"
+$applyButton.Location = New-Object System.Drawing.Point(180, 220)
+$applyButton.Width = 110
+$form.Controls.Add($applyButton)
+
+$applyButton.Add_Click({
+    $adapter = $adapterDropdown.SelectedItem
+    $ip = $ipBox.Text
+    $prefix = [int]$subnetBox.Text
+    $gateway = $gatewayBox.Text
+    $dns = $dnsBox.Text -split ","
+
+    if ($adapter -and $ip -and $prefix -and $gateway) {
+        try {
+            # Remove existing IPs
+            Get-NetIPAddress -InterfaceAlias $adapter -ErrorAction SilentlyContinue | Remove-NetIPAddress -Confirm:$false
+
+            # Set new IP
+            New-NetIPAddress -InterfaceAlias $adapter -IPAddress $ip -PrefixLength $prefix -DefaultGateway $gateway
+
+            # Set DNS
+            Set-DnsClientServerAddress -InterfaceAlias $adapter -ServerAddresses $dns
+
+            [System.Windows.Forms.MessageBox]::Show("Settings applied successfully!", "Success")
+        } catch {
+            [System.Windows.Forms.MessageBox]::Show("Error: $_", "Error")
+        }
+    } else {
+        [System.Windows.Forms.MessageBox]::Show("Please fill in all fields.", "Warning")
+    }
+})
+
+$form.Topmost = $true
+$form.ShowDialog()
